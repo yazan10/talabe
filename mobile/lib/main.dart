@@ -569,43 +569,84 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> newOrder() async {
-    final a = TextEditingController();
-    final ok = await showDialog<bool>(
+    final address = TextEditingController();
+    final addressOk = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('طلب توصيل'),
-        content: TextField(
-          controller: a,
-          decoration: const InputDecoration(labelText: 'عنوان التوصيل'),
-        ),
+        title: const Text('طلب توصيل جديد'),
+        content: TextField(controller: address, decoration: const InputDecoration(labelText: 'عنوان التوصيل')),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('إرسال'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('متابعة')),
         ],
       ),
     );
-    if (ok == true && a.text.trim().isNotEmpty) {
-      try {
-        await widget.api.post(
-          '/orders',
-          data: {
-            'address': a.text.trim(),
-            'items': <Map<String, dynamic>>[],
-            'governorateId': widget.user['governorateId'],
-          },
-        );
-        await load();
-      } catch (e) {
-        setState(() => error = e.toString());
+    if (addressOk != true || address.text.trim().isEmpty) { address.dispose(); return; }
+    final items = <Map<String, dynamic>>[];
+    while (items.length < 30) {
+      final name = TextEditingController();
+      final nameOk = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('الصنف ${items.length + 1}'),
+          content: TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم المنتج (اتركه فارغاً للإنهاء)')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إنهاء الأصناف')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('إضافة')),
+          ],
+        ),
+      );
+      if (nameOk != true || name.text.trim().isEmpty) { name.dispose(); break; }
+      final price = TextEditingController();
+      final qty = TextEditingController(text: '1');
+      final lineOk = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(name.text.trim()),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'السعر التقديري بالشيكل')),
+            TextField(controller: qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حفظ الصنف')),
+          ],
+        ),
+      );
+      final p = double.tryParse(price.text.replaceAll(',', '.'));
+      final q = int.tryParse(qty.text);
+      if (lineOk == true && p != null && p >= 0 && q != null && q > 0 && q <= 999) {
+        items.add({'name': name.text.trim(), 'price': p, 'quantity': q});
+      } else if (lineOk == true) {
+        setState(() => error = 'تحقق من السعر والكمية للصنف.');
+        price.dispose(); qty.dispose(); name.dispose(); break;
       }
+      price.dispose(); qty.dispose(); name.dispose();
     }
-    a.dispose();
+    final notes = TextEditingController();
+    final notesOk = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('ملاحظات الطلب'),
+        content: TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'تفاصيل إضافية (اختياري)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('تخطي')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('إرسال الطلب')),
+        ],
+      ),
+    );
+    if (notesOk != null) {
+      try {
+        await widget.api.post('/orders', data: {
+          'address': address.text.trim(),
+          'items': items,
+          'notes': notes.text.trim(),
+          'governorateId': widget.user['governorateId'],
+        });
+        await load();
+      } catch (e) { if (mounted) setState(() => error = e.toString()); }
+    }
+    address.dispose(); notes.dispose();
   }
 
   @override
