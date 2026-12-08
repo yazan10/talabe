@@ -479,6 +479,9 @@ class _DashboardState extends State<Dashboard> {
   List<Map<String, dynamic>> orders = [];
   Map<String, dynamic> wallet = {};
   Timer? _locationTimer;
+  Timer? _notificationTimer;
+  final Set<String> _seenNotificationIds = {};
+  bool _notificationsPrimed = false;
   bool _driverOnline = false;
   String get role => widget.user['role']?.toString() ?? 'user';
   @override
@@ -486,6 +489,8 @@ class _DashboardState extends State<Dashboard> {
     super.initState();
     _driverOnline = widget.user['online'] == true;
     load();
+    pollNotifications();
+    _notificationTimer = Timer.periodic(const Duration(seconds: 20), (_) => pollNotifications());
     if (role == 'driver') {
       _locationTimer = Timer.periodic(const Duration(seconds: 20), (_) => sendLocation());
     }
@@ -494,6 +499,7 @@ class _DashboardState extends State<Dashboard> {
   @override
   void dispose() {
     _locationTimer?.cancel();
+    _notificationTimer?.cancel();
     super.dispose();
   }
 
@@ -503,6 +509,29 @@ class _DashboardState extends State<Dashboard> {
     if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return null;
     return Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)));
+  }
+
+  Future<void> pollNotifications() async {
+    try {
+      final result = await widget.api.get('/notifications');
+      final items = (result['notifications'] as List? ?? []);
+      if (!_notificationsPrimed) {
+        for (final item in items) {
+          if (item is Map && item['id'] != null) _seenNotificationIds.add(item['id'].toString());
+        }
+        _notificationsPrimed = true;
+        return;
+      }
+      for (final item in items.reversed) {
+        if (item is! Map || item['id'] == null) continue;
+        final id = item['id'].toString();
+        if (_seenNotificationIds.add(id) && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${item['title'] ?? 'إشعار جديد'}: ${item['body'] ?? ''}')),
+          );
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> sendLocation() async {
