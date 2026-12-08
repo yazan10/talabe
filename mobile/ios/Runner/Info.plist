@@ -24,6 +24,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يستخدم طلبي موقعك أثناء عمل السائق لتحديث موقع التوصيل وعرضه للعميل.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>نحتاج الوصول إلى الصور لإرفاق صورة رخصة القيادة عند إنشاء حساب سائق.</string>
 	<key>LSRequiresIPhoneOS</key>
