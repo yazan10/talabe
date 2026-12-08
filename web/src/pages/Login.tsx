@@ -16,8 +16,21 @@ export function Login() {
     e.preventDefault(); setLoading(true); setError('')
     try {
       const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ phone, password }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'تعذر تسجيل الدخول')
+      const responseText = await response.text()
+      let data: { user?: import('@/types').User; error?: string } = {}
+      if (responseText.trim()) {
+        try {
+          data = JSON.parse(responseText) as typeof data
+        } catch {
+          throw new Error(response.status === 404
+            ? 'خدمة تسجيل الدخول غير متاحة حالياً. تحقق من نشر واجهة API على Vercel.'
+            : 'استجابة الخادم غير صالحة. حاول مرة أخرى بعد قليل.')
+        }
+      } else if (response.ok) {
+        throw new Error('الخادم لم يُرجع بيانات تسجيل الدخول. حاول مرة أخرى.')
+      }
+      if (!response.ok) throw new Error(data.error || `تعذر تسجيل الدخول (HTTP ${response.status})`)
+      if (!data.user) throw new Error('تم الاتصال بالخادم لكن بيانات الحساب غير مكتملة.')
       login(data.user); navigate(`/dashboard/${data.user.role}`)
     } catch (err) { setError(err instanceof Error ? err.message : 'تعذر تسجيل الدخول') }
     finally { setLoading(false) }
