@@ -232,25 +232,10 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
     );
   }
 
-  Future<void> addPayment() async {
-    final holder = await ask('إضافة وسيلة دفع تجريبية', 'اسم حامل البطاقة');
-    if (holder == null || holder.isEmpty) return;
-    final number = await ask('رقم البطاقة التجريبية', '12 إلى 19 رقم');
-    if (number == null || number.isEmpty) return;
-    final expiry = await ask('تاريخ الانتهاء', 'MM/YY');
-    if (expiry == null || expiry.isEmpty) return;
-    await act(
-      () => widget.api.post(
-        '/payment-methods',
-        data: {
-          'holder': holder,
-          'number': number,
-          'expiry': expiry,
-          'brand': 'card',
-        },
-      ),
-    );
-  }
+  void explainPayments() => _info(
+        'الدفع الإلكتروني',
+        'الدفع بالبطاقة غير مفعّل حالياً. لن نطلب منك رقم البطاقة أو رمز CVV داخل التطبيق. سيظهر الدفع الإلكتروني بعد ربط بوابة دفع مرخّصة وتفعيل حساب التاجر.',
+      );
 
   Future<void> savePrefs(String key, dynamic value) async {
     final apiKey = {
@@ -326,12 +311,6 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
         onPressed: addEmployee,
         icon: const Icon(Icons.person_add),
         label: const Text('إضافة موظف'),
-      );
-    if (page == 'payments')
-      return FloatingActionButton.extended(
-        onPressed: addPayment,
-        icon: const Icon(Icons.add_card),
-        label: const Text('إضافة وسيلة'),
       );
     if (page == 'new_order')
       return FloatingActionButton.extended(
@@ -729,21 +708,36 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
               )
               .toList(),
         );
-  Widget _payments() => rows.isEmpty
-      ? _empty('لا توجد وسائل دفع محفوظة.')
-      : Column(
-          children: rows
-              .map(
-                (m) => Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.credit_card, color: _orange),
-                    title: Text(m['label']?.toString() ?? 'وسيلة دفع'),
-                    subtitle: Text(m['type']?.toString() ?? ''),
-                  ),
-                ),
-              )
-              .toList(),
-        );
+  Widget _payments() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _hero('طرق الدفع', 'الدفع عند الاستلام متاح حسب الخدمة والمنطقة.'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.payments_outlined, color: _orange),
+              title: const Text('الدفع عند الاستلام'),
+              subtitle: const Text('تسديد قيمة الطلب نقداً عند استلامه من السائق.'),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.lock_outline, color: _orange),
+              title: const Text('الدفع الإلكتروني'),
+              subtitle: const Text('قيد التجهيز بعد اعتماد بوابة الدفع وتفعيل حساب التاجر.'),
+              trailing: const Icon(Icons.info_outline),
+              onTap: explainPayments,
+            ),
+          ),
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('وسائل محفوظة سابقاً'),
+            ...rows.map((m) => ListTile(
+              leading: const Icon(Icons.credit_card),
+              title: Text(m['label']?.toString() ?? 'وسيلة دفع'),
+            )),
+          ],
+        ],
+      );
   Widget _employees() => rows.isEmpty
       ? _empty('لا يوجد موظفون مرتبطون بالشركة.')
       : Column(
