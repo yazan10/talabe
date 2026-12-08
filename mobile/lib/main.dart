@@ -610,6 +610,7 @@ class _DashboardState extends State<Dashboard> {
         ],
       ),
     );
+    if (!mounted) { address.dispose(); return; }
     if (addressOk != true || address.text.trim().isEmpty) { address.dispose(); return; }
     final items = <Map<String, dynamic>>[];
     while (items.length < 30) {
@@ -625,6 +626,7 @@ class _DashboardState extends State<Dashboard> {
           ],
         ),
       );
+      if (!mounted) { name.dispose(); address.dispose(); return; }
       if (nameOk != true || name.text.trim().isEmpty) { name.dispose(); break; }
       final price = TextEditingController();
       final qty = TextEditingController(text: '1');
@@ -642,6 +644,7 @@ class _DashboardState extends State<Dashboard> {
           ],
         ),
       );
+      if (!mounted) { price.dispose(); qty.dispose(); name.dispose(); address.dispose(); return; }
       final p = double.tryParse(price.text.replaceAll(',', '.'));
       final q = int.tryParse(qty.text);
       if (lineOk == true && p != null && p >= 0 && q != null && q > 0 && q <= 999) {
@@ -664,6 +667,7 @@ class _DashboardState extends State<Dashboard> {
         ],
       ),
     );
+    if (!mounted) { address.dispose(); notes.dispose(); return; }
     if (notesOk != null) {
       try {
         await widget.api.post('/orders', data: {
