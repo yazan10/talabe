@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { User, UserRole } from '@/types'
+import { readJsonResponse } from '@/lib/apiResponse'
 
 interface AuthState {
   user: User | null
@@ -23,9 +24,12 @@ export const useAuthStore = create<AuthState>()(
         try {
           const response = await fetch('/api/auth/me', { credentials: 'include' })
           if (!response.ok) { set({ user: null, isAuthenticated: false }); return }
-          const data = await response.json()
+          const data = await readJsonResponse<{ user?: User }>(response)
+          if (!data.user) throw new Error('بيانات الجلسة غير مكتملة')
           set({ user: data.user, isAuthenticated: true })
-        } catch { set({ user: null, isAuthenticated: false }) }
+        } catch {
+          set({ user: null, isAuthenticated: false })
+        }
       },
     }),
     { name: 'talabe-auth', partialize: (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }) }
