@@ -176,7 +176,7 @@ class Login extends StatefulWidget {
 }
 
 class _LoginState extends State<Login> {
-  final phone = TextEditingController(), pass = TextEditingController();
+  final identifier = TextEditingController(), pass = TextEditingController();
   bool busy = false, register = false;
   String? error;
   @override
@@ -187,7 +187,7 @@ class _LoginState extends State<Login> {
 
   @override
   void dispose() {
-    phone.dispose();
+    identifier.dispose();
     pass.dispose();
     super.dispose();
   }
@@ -200,7 +200,7 @@ class _LoginState extends State<Login> {
     try {
       final r = await widget.api.post(
         '/auth/login',
-        data: {'phone': phone.text.trim(), 'password': pass.text},
+        data: {'identifier': identifier.text.trim(), 'password': pass.text},
       );
       widget.onSigned(Map<String, dynamic>.from(r['user'] as Map));
     } catch (e) {
@@ -252,11 +252,11 @@ class _LoginState extends State<Login> {
                       Register(api: widget.api, onSigned: widget.onSigned)
                     else ...[
                       TextField(
-                        controller: phone,
-                        keyboardType: TextInputType.phone,
+                        controller: identifier,
+                        keyboardType: TextInputType.emailAddress,
                         decoration: const InputDecoration(
-                          labelText: 'رقم الجوال',
-                          prefixIcon: Icon(Icons.phone),
+                          labelText: 'رقم الهاتف أو البريد الإلكتروني',
+                          prefixIcon: Icon(Icons.alternate_email),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -309,6 +309,7 @@ class Register extends StatefulWidget {
 class _RegisterState extends State<Register> {
   final name = TextEditingController(),
       phone = TextEditingController(),
+      email = TextEditingController(),
       pass = TextEditingController(),
       address = TextEditingController();
   String role = 'user', gov = 'nablus', vehicle = 'motorcycle';
@@ -318,6 +319,7 @@ class _RegisterState extends State<Register> {
   void dispose() {
     name.dispose();
     phone.dispose();
+    email.dispose();
     pass.dispose();
     address.dispose();
     super.dispose();
@@ -337,9 +339,10 @@ class _RegisterState extends State<Register> {
 
   Future<void> submit() async {
     if (name.text.trim().isEmpty ||
-        phone.text.trim().isEmpty ||
+        (phone.text.trim().isEmpty && email.text.trim().isEmpty) ||
         pass.text.length < 8) {
-      setState(() => error = 'أكمل البيانات وكلمة المرور 8 أحرف على الأقل.');
+      setState(() => error =
+          'أدخل رقم الهاتف أو البريد الإلكتروني، وكلمة مرور من 8 أحرف على الأقل.');
       return;
     }
     if (role == 'driver' && license == null) {
@@ -355,7 +358,8 @@ class _RegisterState extends State<Register> {
         '/auth/register',
         data: {
           'name': name.text.trim(),
-          'phone': phone.text.trim(),
+          if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
+          if (email.text.trim().isNotEmpty) 'email': email.text.trim(),
           'password': pass.text,
           'role': role,
           'governorateId': gov,
@@ -387,7 +391,15 @@ class _RegisterState extends State<Register> {
           TextField(
             controller: phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'رقم الجوال'),
+            decoration: const InputDecoration(
+                labelText: 'رقم الهاتف (اختياري إذا أدخلت البريد)'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(
+                labelText: 'البريد الإلكتروني (اختياري إذا أدخلت الهاتف)'),
           ),
           const SizedBox(height: 10),
           TextField(
