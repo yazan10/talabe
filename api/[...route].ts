@@ -61,6 +61,50 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
   if(path==="follows"&&method==="POST"){if(body.id===user.id)return json(res,400,{error:"Cannot follow yourself"});await pool.query("INSERT INTO follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[user.id,body.id]);return json(res,200,{ok:true})}
   if(path==="follows"&&method==="DELETE"){await pool.query("DELETE FROM follows WHERE follower_id=$1 AND followed_id=$2",[user.id,body.id]);return json(res,200,{ok:true})}
   if(path==="profile"&&method==="PATCH"){const q=await pool.query("UPDATE users SET name=COALESCE($2,name),governorate_id=COALESCE($3,governorate_id),region_id=COALESCE($4,region_id),updated_at=now() WHERE id=$1 RETURNING *",[user.id,body.name,body.governorateId,body.regionId]);return json(res,200,{user:safeUser(q.rows[0])})}
+
+  // Live dispatch: drivers can discover and atomically claim unassigned orders.
+  if(path==="orders/open"&&method==="GET"){
+   if(user.role!=="driver"||user.licenseVerified!==true||user.online!==true)return json(res,403,{error:"سائق موثق ومتصل مطلوب"});
+   const q=await pool.query("SELECT o.id,o.address,o.region_id,o.governorate_id,o.destination_lat,o.destination_lng,o.items,o.total_amount,o.delivery_fee,o.notes,o.created_at,u.name AS customer_name FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.status='pending' AND o.driver_id IS NULL AND ($1::text IS NULL OR o.governorate_id=$1) AND ($2::text IS NULL OR o.region_id=$2) ORDER BY o.created_at ASC LIMIT 100",[user.governorateId,user.regionId]);
+   return json(res,200,{orders:q.rows});
+  }
+  const claimMatch=path.match(/^orders\/([0-9a-f-]+)\/claim$/i);
+  if(claimMatch&&method==="POST"){
+   if(user.role!=="driver"||user.licenseVerified!==true||user.online!==true)return json(res,403,{error:"سائق موثق ومتصل مطلوب"});
+   const client=await pool.connect();try{await client.query("BEGIN");
+    const eligible=await client.query("SELECT user_id FROM driver_profiles WHERE user_id=$1 AND is_online=true AND license_verified=true AND active_orders<3 FOR UPDATE",[user.id]);
+    if(!eligible.rowCount){await client.query("ROLLBACK");return json(res,403,{error:"السائق غير مؤهل لاستقبال الطلبات"});}
+    const q=await client.query("UPDATE orders SET driver_id=$2,status='accepted',accepted_at=now(),updated_at=now() WHERE id=$1 AND status='pending' AND driver_id IS NULL RETURNING *",[claimMatch[1],user.id]);
+    if(!q.rowCount){await client.query("ROLLBACK");return json(res,409,{error:"تم استلام الطلب من سائق آخر أو لم يعد متاحاً"});}
+    await client.query("UPDATE driver_profiles SET active_orders=active_orders+1 WHERE user_id=$1",[user.id]);
+    await client.query("INSERT INTO notifications(user_id,title,body,data) VALUES($1,'تم قبول طلبك','وافق سائق على طلب التوصيل',jsonb_build_object('orderId',$2,'status','accepted'))",[q.rows[0].customer_id,q.rows[0].id]);
+    await client.query("COMMIT");return json(res,200,{ok:true,order:q.rows[0]});
+   }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
+  }
+  if(path==="drivers/location"&&method==="PUT"){
+   if(user.role!=="driver")return json(res,403,{error:"Driver account required"});
+   const lat=Number(body.latitude),lng=Number(body.longitude);
+   if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return json(res,400,{error:"Valid latitude and longitude required"});
+   const q=await pool.query("UPDATE driver_profiles SET current_lat=$2,current_lng=$3,last_location_at=now(),updated_at=now() WHERE user_id=$1 AND is_online=true AND license_verified=true RETURNING user_id",[user.id,lat,lng]);
+   if(!q.rowCount)return json(res,409,{error:"يجب تفعيل استقبال الطلبات وتوثيق الرخصة أولاً"});
+   await pool.query("INSERT INTO delivery_presence_events(driver_id,online,latitude,longitude) VALUES($1,true,$2,$3)",[user.id,lat,lng]);
+   return json(res,200,{ok:true,recordedAt:new Date().toISOString()});
+  }
+  const trackingMatch=path.match(/^orders\/([0-9a-f-]+)\/tracking$/i);
+  if(trackingMatch&&method==="GET"){
+   const q=await pool.query("SELECT o.id,o.customer_id,o.driver_id,o.status,o.address,o.destination_lat,o.destination_lng,o.updated_at,u.name AS driver_name,dp.current_lat AS driver_latitude,dp.current_lng AS driver_longitude,dp.last_location_at FROM orders o LEFT JOIN users u ON u.id=o.driver_id LEFT JOIN driver_profiles dp ON dp.user_id=o.driver_id WHERE o.id=$1 AND (o.customer_id=$2 OR o.driver_id=$2 OR o.company_id=$3)",[trackingMatch[1],user.id,user.companyId]);
+   if(!q.rowCount)return json(res,404,{error:"Order not found"});
+   return json(res,200,{tracking:q.rows[0]});
+  }
+  const employeeUpdate=path.match(/^employees\/([0-9a-f-]+)$/i);
+  if(employeeUpdate&&method==="PATCH"){
+   if(user.role!=="company"||!user.companyId)return json(res,403,{error:"Company owner permission required"});
+   if(typeof body.active!=="boolean")return json(res,400,{error:"active boolean required"});
+   const q=await pool.query("UPDATE users u SET is_active=$3,updated_at=now() FROM company_employees ce WHERE ce.company_id=$1 AND ce.user_id=$2 AND u.id=ce.user_id RETURNING u.id,u.name,u.phone,u.role,u.is_active",[user.companyId,employeeUpdate[1],body.active]);
+   if(!q.rowCount)return json(res,404,{error:"Employee not found"});
+   if(!body.active)await pool.query("UPDATE driver_profiles SET is_online=false WHERE user_id=$1",[employeeUpdate[1]]);
+   return json(res,200,{employee:q.rows[0]});
+  }
   return json(res,404,{error:"API route not found"});
  }catch(e){console.error("Talabe API error",e);return json(res,500,{error:"Server error"})}
 }
