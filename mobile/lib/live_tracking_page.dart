@@ -76,6 +76,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
           children: [
             TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'ps.talabe.mobile'),
             MarkerLayer(markers: markers),
+            RichAttributionWidget(attributions: [TextSourceAttribution('© OpenStreetMap contributors')]),
           ],
         )),
         SafeArea(top: false, child: Padding(
