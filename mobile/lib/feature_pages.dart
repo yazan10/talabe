@@ -47,6 +47,10 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
           path = '/drivers/available';
           key = 'drivers';
           break;
+        case 'open_orders':
+          path = '/orders/open';
+          key = 'orders';
+          break;
         case 'addresses':
           path = '/addresses';
           key = 'addresses';
@@ -249,6 +253,7 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
   Widget build(BuildContext context) {
     final title = {
           'destination': 'وجهتي',
+          'open_orders': 'الطلبات المتاحة للسائقين',
           'orders': 'طلباتي',
           'new_order': 'طلب جديد',
           'profile': 'حسابي',
@@ -335,7 +340,7 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
         return _dashboard(
           'لوحة السائق',
           'إدارة استقبال الطلبات ومتابعة عمليات التوصيل.',
-          [('الطلبات', 'orders'), ('المحفظة', 'wallet'), ('التقييمات', 'rate')],
+          [('الطلبات المفتوحة', 'open_orders'), ('طلباتي', 'orders'), ('المحفظة', 'wallet'), ('التقييمات', 'rate')],
         );
       case 'company':
         return _company();
@@ -345,6 +350,8 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
         return _newOrderIntro();
       case 'destination':
         return _drivers();
+      case 'open_orders':
+        return _openOrders();
       case 'wallet':
         return _wallet();
       case 'addresses':
@@ -549,6 +556,36 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
           ),
         ],
       );
+  Widget _openOrders() {
+    if (widget.user['role'] != 'driver') return _empty('هذه الصفحة مخصصة للسائقين.');
+    if (rows.isEmpty) return _empty('لا توجد طلبات مفتوحة في منطقتك حالياً.');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows.map((o) {
+        final id = o['id']?.toString() ?? '';
+        final items = (o['items'] as List? ?? []);
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('طلب متاح #${id.length > 8 ? id.substring(0, 8) : id}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(o['address']?.toString() ?? 'العنوان غير محدد'),
+              if (o['customer_name'] != null) Text('العميل: ${o['customer_name']}'),
+              Text('المجموع: ${o['total_amount'] ?? 0} ILS'),
+              if (items.isNotEmpty) Text('عدد الأصناف: ${items.length}'),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: busy ? null : () => act(() => widget.api.post('/orders/$id/claim')),
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text('قبول واستلام الطلب'),
+              ),
+            ]),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   Widget _drivers() {
     if (rows.isEmpty) return _empty('لا يوجد سائقون متاحون حالياً في منطقتك.');
     return Column(
@@ -689,13 +726,19 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
                     title: Text(e['name']?.toString() ?? 'موظف'),
                     subtitle: Text('${e['phone'] ?? ''} • ${e['role'] ?? ''}'),
                     trailing: widget.user['role'] == 'company'
-                        ? IconButton(
-                            icon: const Icon(Icons.person_remove_outlined),
-                            onPressed: () => act(
-                              () => widget.api.dio.delete(
-                                '/employees/${e['id']}',
-                              ),
-                            ),
+                        ? PopupMenuButton<String>(
+                            onSelected: (v) {
+                              if (v == 'disable' || v == 'enable') {
+                                act(() => widget.api.patch('/employees/${e['id']}', data: {'active': v == 'enable'}));
+                              }
+                              if (v == 'remove') {
+                                act(() => widget.api.dio.delete('/employees/${e['id']}'));
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(value: e['is_active'] == false ? 'enable' : 'disable', child: Text(e['is_active'] == false ? 'إعادة تفعيل' : 'إيقاف الحساب')),
+                              const PopupMenuItem(value: 'remove', child: Text('إزالة من الشركة')),
+                            ],
                           )
                         : null,
                   ),
