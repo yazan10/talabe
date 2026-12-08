@@ -1,9 +1,12 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
 import 'api_client.dart';
+import 'feature_pages.dart';
 
 const orange = Color(0xFFF97316), ink = Color(0xFF172033);
 const govs = {
@@ -17,7 +20,7 @@ const govs = {
   'jericho': 'أريحا والأغوار',
   'jerusalem': 'القدس',
   'bethlehem': 'بيت لحم',
-  'hebron': 'الخليل'
+  'hebron': 'الخليل',
 };
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,24 +32,29 @@ class TalabeApp extends StatelessWidget {
   final ApiClient api;
   @override
   Widget build(BuildContext c) => MaterialApp(
-      title: 'طلبي',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
+        title: 'طلبي',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: orange),
           scaffoldBackgroundColor: const Color(0xFFF7F8FA),
           appBarTheme: const AppBarTheme(
-              backgroundColor: Color(0xFFF7F8FA),
-              foregroundColor: ink,
-              elevation: 0),
+            backgroundColor: Color(0xFFF7F8FA),
+            foregroundColor: ink,
+            elevation: 0,
+          ),
           inputDecorationTheme: InputDecorationTheme(
-              filled: true,
-              fillColor: Colors.white,
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(15)))),
-      builder: (c, w) => Directionality(
-          textDirection: TextDirection.rtl, child: w ?? const SizedBox()),
-      home: Gate(api: api));
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
+          ),
+        ),
+        builder: (c, w) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: w ?? const SizedBox(),
+        ),
+        home: Gate(api: api),
+      );
 }
 
 class Gate extends StatefulWidget {
@@ -58,7 +66,7 @@ class Gate extends StatefulWidget {
 
 class _GateState extends State<Gate> {
   Map<String, dynamic>? user;
-  bool loading = true;
+  bool loading = true, showAuth = false, startRegister = false;
   @override
   void initState() {
     super.initState();
@@ -89,8 +97,75 @@ class _GateState extends State<Gate> {
           : Dashboard(api: widget.api, user: user!, onExit: exit);
 }
 
+class Welcome extends StatelessWidget {
+  const Welcome({super.key, required this.onLogin, required this.onRegister});
+  final VoidCallback onLogin, onRegister;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+          body: SafeArea(
+              child: ListView(padding: const EdgeInsets.all(24), children: [
+        const SizedBox(height: 45),
+        Container(
+            height: 88,
+            width: 88,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: const Color(0xFFFFEBDD),
+                borderRadius: BorderRadius.circular(26)),
+            child: const Text('ط',
+                style: TextStyle(
+                    fontSize: 52, fontWeight: FontWeight.w900, color: orange))),
+        const SizedBox(height: 28),
+        const Text('طلبي',
+            style: TextStyle(
+                fontSize: 34, fontWeight: FontWeight.w900, color: ink)),
+        const SizedBox(height: 8),
+        const Text('خدمات التوصيل التي تحتاجها، في تطبيق واحد.',
+            style: TextStyle(fontSize: 18, color: Colors.black54)),
+        const SizedBox(height: 26),
+        const _WelcomeFeature(
+            icon: Icons.storefront,
+            title: 'للمستخدمين',
+            description: 'أنشئ طلبك وتابع حالة التوصيل.'),
+        const _WelcomeFeature(
+            icon: Icons.delivery_dining,
+            title: 'للسائقين',
+            description: 'استقبل الطلبات وتابع عمليات التسليم.'),
+        const _WelcomeFeature(
+            icon: Icons.business,
+            title: 'للشركات',
+            description: 'أدر الطلبات والموظفين من مكان واحد.'),
+        const SizedBox(height: 24),
+        FilledButton(onPressed: onLogin, child: const Text('تسجيل الدخول')),
+        const SizedBox(height: 10),
+        OutlinedButton(
+            onPressed: onRegister, child: const Text('إنشاء حساب جديد'))
+      ])));
+}
+
+class _WelcomeFeature extends StatelessWidget {
+  const _WelcomeFeature(
+      {required this.icon, required this.title, required this.description});
+  final IconData icon;
+  final String title, description;
+  @override
+  Widget build(BuildContext context) => Card(
+      child: ListTile(
+          leading: CircleAvatar(
+              backgroundColor: const Color(0xFFFFEBDD),
+              child: Icon(icon, color: orange)),
+          title:
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(description)));
+}
+
 class Login extends StatefulWidget {
-  const Login({super.key, required this.api, required this.onSigned});
+  const Login(
+      {super.key,
+      required this.api,
+      required this.onSigned,
+      this.initialRegister = false});
+  final bool initialRegister;
   final ApiClient api;
   final ValueChanged<Map<String, dynamic>> onSigned;
   @override
@@ -101,6 +176,12 @@ class _LoginState extends State<Login> {
   final phone = TextEditingController(), pass = TextEditingController();
   bool busy = false, register = false;
   String? error;
+  @override
+  void initState() {
+    super.initState();
+    register = widget.initialRegister;
+  }
+
   @override
   void dispose() {
     phone.dispose();
@@ -114,8 +195,10 @@ class _LoginState extends State<Login> {
       error = null;
     });
     try {
-      final r = await widget.api.post('/auth/login',
-          data: {'phone': phone.text.trim(), 'password': pass.text});
+      final r = await widget.api.post(
+        '/auth/login',
+        data: {'phone': phone.text.trim(), 'password': pass.text},
+      );
       widget.onSigned(Map<String, dynamic>.from(r['user'] as Map));
     } catch (e) {
       setState(() => error = e.toString());
@@ -126,69 +209,90 @@ class _LoginState extends State<Login> {
 
   @override
   Widget build(BuildContext c) => Scaffold(
-      body: SafeArea(
+        body: SafeArea(
           child: Center(
-              child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                                height: 72,
-                                width: 72,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                    color: const Color(0xFFFFEBDD),
-                                    borderRadius: BorderRadius.circular(23)),
-                                child: const Text('ط',
-                                    style: TextStyle(
-                                        fontSize: 40,
-                                        fontWeight: FontWeight.w900,
-                                        color: orange))),
-                            const SizedBox(height: 24),
-                            Text(register ? 'إنشاء حساب جديد' : 'أهلاً في طلبي',
-                                style: const TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w900,
-                                    color: ink)),
-                            const SizedBox(height: 20),
-                            if (register)
-                              Register(
-                                  api: widget.api, onSigned: widget.onSigned)
-                            else ...[
-                              TextField(
-                                  controller: phone,
-                                  keyboardType: TextInputType.phone,
-                                  decoration: const InputDecoration(
-                                      labelText: 'رقم الجوال',
-                                      prefixIcon: Icon(Icons.phone))),
-                              const SizedBox(height: 12),
-                              TextField(
-                                  controller: pass,
-                                  obscureText: true,
-                                  decoration: const InputDecoration(
-                                      labelText: 'كلمة المرور',
-                                      prefixIcon: Icon(Icons.lock))),
-                              if (error != null) ErrorText(error!),
-                              const SizedBox(height: 16),
-                              FilledButton(
-                                  onPressed: busy ? null : login,
-                                  child: busy
-                                      ? const CircularProgressIndicator(
-                                          color: Colors.white)
-                                      : const Text('تسجيل الدخول'))
-                            ],
-                            TextButton(
-                                onPressed: () => setState(() {
-                                      register = !register;
-                                      error = null;
-                                    }),
-                                child: Text(register
-                                    ? 'عندك حساب؟ سجّل دخول'
-                                    : 'مستخدم جديد؟ أنشئ حساباً'))
-                          ]))))));
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      height: 72,
+                      width: 72,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBDD),
+                        borderRadius: BorderRadius.circular(23),
+                      ),
+                      child: const Text(
+                        'ط',
+                        style: TextStyle(
+                          fontSize: 40,
+                          fontWeight: FontWeight.w900,
+                          color: orange,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      register ? 'إنشاء حساب جديد' : 'أهلاً في طلبي',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (register)
+                      Register(api: widget.api, onSigned: widget.onSigned)
+                    else ...[
+                      TextField(
+                        controller: phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'رقم الجوال',
+                          prefixIcon: Icon(Icons.phone),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: pass,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'كلمة المرور',
+                          prefixIcon: Icon(Icons.lock),
+                        ),
+                      ),
+                      if (error != null) ErrorText(error!),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: busy ? null : login,
+                        child: busy
+                            ? const CircularProgressIndicator(
+                                color: Colors.white)
+                            : const Text('تسجيل الدخول'),
+                      ),
+                    ],
+                    TextButton(
+                      onPressed: () => setState(() {
+                        register = !register;
+                        error = null;
+                      }),
+                      child: Text(
+                        register
+                            ? 'عندك حساب؟ سجّل دخول'
+                            : 'مستخدم جديد؟ أنشئ حساباً',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class Register extends StatefulWidget {
@@ -218,7 +322,10 @@ class _RegisterState extends State<Register> {
 
   Future<void> pick() async {
     final f = await ImagePicker().pickImage(
-        source: ImageSource.gallery, imageQuality: 60, maxWidth: 1100);
+      source: ImageSource.gallery,
+      imageQuality: 60,
+      maxWidth: 1100,
+    );
     if (f != null) {
       final bytes = await f.readAsBytes();
       setState(() => license = 'data:image/jpeg;base64,' + base64Encode(bytes));
@@ -241,17 +348,20 @@ class _RegisterState extends State<Register> {
       error = null;
     });
     try {
-      final r = await widget.api.post('/auth/register', data: {
-        'name': name.text.trim(),
-        'phone': phone.text.trim(),
-        'password': pass.text,
-        'role': role,
-        'governorateId': gov,
-        if (role == 'driver') 'vehicleType': vehicle,
-        if (role == 'driver') 'licenseImageUrl': license,
-        if (role == 'company') 'companyType': 'other',
-        if (role == 'company') 'address': address.text.trim()
-      });
+      final r = await widget.api.post(
+        '/auth/register',
+        data: {
+          'name': name.text.trim(),
+          'phone': phone.text.trim(),
+          'password': pass.text,
+          'role': role,
+          'governorateId': gov,
+          if (role == 'driver') 'vehicleType': vehicle,
+          if (role == 'driver') 'licenseImageUrl': license,
+          if (role == 'company') 'companyType': 'other',
+          if (role == 'company') 'address': address.text.trim(),
+        },
+      );
       widget.onSigned(Map<String, dynamic>.from(r['user'] as Map));
     } catch (e) {
       setState(() => error = e.toString());
@@ -261,44 +371,51 @@ class _RegisterState extends State<Register> {
   }
 
   @override
-  Widget build(BuildContext c) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(
+  Widget build(BuildContext c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
             controller: name,
-            decoration:
-                const InputDecoration(labelText: 'الاسم الكامل / اسم الشركة')),
-        const SizedBox(height: 10),
-        TextField(
+            decoration: const InputDecoration(
+              labelText: 'الاسم الكامل / اسم الشركة',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
             controller: phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'رقم الجوال')),
-        const SizedBox(height: 10),
-        TextField(
+            decoration: const InputDecoration(labelText: 'رقم الجوال'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
             controller: pass,
             obscureText: true,
-            decoration: const InputDecoration(labelText: 'كلمة المرور')),
-        const SizedBox(height: 10),
-        DropdownButtonFormField(
+            decoration: const InputDecoration(labelText: 'كلمة المرور'),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField(
             value: role,
             decoration: const InputDecoration(labelText: 'نوع الحساب'),
             items: const [
               DropdownMenuItem(value: 'user', child: Text('مستخدم')),
               DropdownMenuItem(value: 'driver', child: Text('سائق')),
-              DropdownMenuItem(value: 'company', child: Text('شركة / مصلحة'))
+              DropdownMenuItem(value: 'company', child: Text('شركة / مصلحة')),
             ],
-            onChanged: (v) => setState(() => role = v ?? 'user')),
-        const SizedBox(height: 10),
-        DropdownButtonFormField(
+            onChanged: (v) => setState(() => role = v ?? 'user'),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField(
             value: gov,
             decoration: const InputDecoration(labelText: 'المحافظة'),
             items: govs.entries
                 .map(
                     (e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                 .toList(),
-            onChanged: (v) => setState(() => gov = v ?? 'nablus')),
-        if (role == 'driver') ...[
-          const SizedBox(height: 10),
-          DropdownButtonFormField(
+            onChanged: (v) => setState(() => gov = v ?? 'nablus'),
+          ),
+          if (role == 'driver') ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField(
               value: vehicle,
               decoration: const InputDecoration(labelText: 'نوع المركبة'),
               items: const [
@@ -307,32 +424,44 @@ class _RegisterState extends State<Register> {
                 DropdownMenuItem(value: 'car', child: Text('سيارة')),
                 DropdownMenuItem(value: 'scooter', child: Text('سكوتر')),
                 DropdownMenuItem(
-                    value: 'electric_bike', child: Text('دراجة كهربائية'))
+                  value: 'electric_bike',
+                  child: Text('دراجة كهربائية'),
+                ),
               ],
-              onChanged: (v) => setState(() => vehicle = v ?? 'motorcycle')),
-          OutlinedButton.icon(
+              onChanged: (v) => setState(() => vehicle = v ?? 'motorcycle'),
+            ),
+            OutlinedButton.icon(
               onPressed: pick,
               icon: const Icon(Icons.upload),
               label: Text(
-                  license == null ? 'إرفاق رخصة القيادة' : 'تم إرفاق الرخصة'))
-        ],
-        if (role == 'company')
-          TextField(
+                license == null ? 'إرفاق رخصة القيادة' : 'تم إرفاق الرخصة',
+              ),
+            ),
+          ],
+          if (role == 'company')
+            TextField(
               controller: address,
-              decoration: const InputDecoration(labelText: 'عنوان الشركة')),
-        if (error != null) ErrorText(error!),
-        const SizedBox(height: 14),
-        FilledButton(
+              decoration: const InputDecoration(labelText: 'عنوان الشركة'),
+            ),
+          if (error != null) ErrorText(error!),
+          const SizedBox(height: 14),
+          FilledButton(
             onPressed: busy ? null : submit,
             child: busy
                 ? const CircularProgressIndicator(color: Colors.white)
-                : const Text('إنشاء الحساب'))
-      ]);
+                : const Text('إنشاء الحساب'),
+          ),
+        ],
+      );
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard(
-      {super.key, required this.api, required this.user, required this.onExit});
+  const Dashboard({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.onExit,
+  });
   final ApiClient api;
   final Map<String, dynamic> user;
   final Future<void> Function() onExit;
@@ -386,13 +515,15 @@ class _DashboardState extends State<Dashboard> {
       'pending': 'accepted',
       'accepted': 'picked_up',
       'picked_up': 'on_the_way',
-      'on_the_way': 'delivered'
+      'on_the_way': 'delivered',
     };
     final next = steps[o['status']];
     if (next == null) return;
     try {
-      await widget.api.patch('/orders/' + o['id'].toString() + '/status',
-          data: {'status': next});
+      await widget.api.patch(
+        '/orders/' + o['id'].toString() + '/status',
+        data: {'status': next},
+      );
       await load();
     } catch (e) {
       setState(() => error = e.toString());
@@ -402,28 +533,35 @@ class _DashboardState extends State<Dashboard> {
   Future<void> newOrder() async {
     final a = TextEditingController();
     final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-                title: const Text('طلب توصيل'),
-                content: TextField(
-                    controller: a,
-                    decoration:
-                        const InputDecoration(labelText: 'عنوان التوصيل')),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(c, false),
-                      child: const Text('إلغاء')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(c, true),
-                      child: const Text('إرسال'))
-                ]));
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('طلب توصيل'),
+        content: TextField(
+          controller: a,
+          decoration: const InputDecoration(labelText: 'عنوان التوصيل'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('إرسال'),
+          ),
+        ],
+      ),
+    );
     if (ok == true && a.text.trim().isNotEmpty) {
       try {
-        await widget.api.post('/orders', data: {
-          'address': a.text.trim(),
-          'items': <Map<String, dynamic>>[],
-          'governorateId': widget.user['governorateId']
-        });
+        await widget.api.post(
+          '/orders',
+          data: {
+            'address': a.text.trim(),
+            'items': <Map<String, dynamic>>[],
+            'governorateId': widget.user['governorateId'],
+          },
+        );
         await load();
       } catch (e) {
         setState(() => error = e.toString());
@@ -440,92 +578,228 @@ class _DashboardState extends State<Dashboard> {
             ? orderList()
             : profile();
     return Scaffold(
-        appBar: AppBar(
-            title: const Text('طلبي',
-                style: TextStyle(fontWeight: FontWeight.w900)),
-            actions: [
-              IconButton(onPressed: load, icon: const Icon(Icons.refresh))
-            ]),
-        body: RefreshIndicator(
-            onRefresh: load,
-            child: ListView(padding: const EdgeInsets.all(16), children: [
-              if (error != null) ErrorText(error!),
-              if (loading) const LinearProgressIndicator(),
-              page
-            ])),
-        floatingActionButton: role == 'user' && tab == 0
-            ? FloatingActionButton.extended(
-                onPressed: newOrder,
-                icon: const Icon(Icons.add),
-                label: const Text('طلب جديد'))
-            : null,
-        bottomNavigationBar: NavigationBar(
-            selectedIndex: tab,
-            onDestinationSelected: (v) => setState(() => tab = v),
-            destinations: const [
-              NavigationDestination(
-                  icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
-              NavigationDestination(
-                  icon: Icon(Icons.receipt_long), label: 'الطلبات'),
-              NavigationDestination(
-                  icon: Icon(Icons.person_outline), label: 'حسابي')
-            ]));
+      appBar: AppBar(
+        title: const Text(
+          'طلبي',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TalabeFeaturePage(
+                  page: 'notifications',
+                  api: widget.api,
+                  user: widget.user,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.notifications_none),
+          ),
+          IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      drawer: _pagesDrawer(),
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (error != null) ErrorText(error!),
+            if (loading) const LinearProgressIndicator(),
+            page,
+          ],
+        ),
+      ),
+      floatingActionButton: role == 'user' && tab == 0
+          ? FloatingActionButton.extended(
+              onPressed: newOrder,
+              icon: const Icon(Icons.add),
+              label: const Text('طلب جديد'),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (v) => setState(() => tab = v),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'الرئيسية',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long),
+            label: 'الطلبات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'حسابي',
+          ),
+        ],
+      ),
+    );
   }
+
+  Widget _pagesDrawer() => Drawer(
+        child: SafeArea(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              const DrawerHeader(
+                decoration: BoxDecoration(color: Color(0xFFFFEBDD)),
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  child: Text(
+                    'طلبي\nكل خدماتك في مكان واحد',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: ink,
+                    ),
+                  ),
+                ),
+              ),
+              ...[
+                ('الرئيسية', 'home', Icons.home),
+                ('وجهتي', 'destination', Icons.map),
+                ('طلباتي', 'orders', Icons.receipt_long),
+                ('طلب جديد', 'new_order', Icons.add_box),
+                ('حسابي', 'profile', Icons.person),
+                ('المحفظة', 'wallet', Icons.account_balance_wallet),
+                ('العناوين', 'addresses', Icons.location_on),
+                ('وسائل الدفع', 'payments', Icons.credit_card),
+                ('الإشعارات', 'notifications', Icons.notifications),
+                ('الإعدادات', 'settings', Icons.settings),
+                ('الخصوصية والأمان', 'privacy', Icons.security),
+                ('تقييم السائق', 'rate', Icons.star),
+                ('المتابعة', 'following', Icons.people),
+                if (role == 'company' || role == 'employee')
+                  ('لوحة الشركة', 'company', Icons.business),
+                if (role == 'company' || role == 'employee')
+                  ('الموظفون', 'employees', Icons.groups),
+                if (role == 'driver')
+                  ('لوحة السائق', 'driver', Icons.delivery_dining),
+                if (role == 'user') ('لوحة المستخدم', 'user', Icons.dashboard),
+              ].map(
+                (e) => ListTile(
+                  leading: Icon(e.$3, color: orange),
+                  title: Text(e.$1),
+                  onTap: () {
+                    Navigator.pop(context);
+                    if (e.$2 == 'home') {
+                      setState(() => tab = 0);
+                      return;
+                    }
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TalabeFeaturePage(
+                          page: e.$2,
+                          api: widget.api,
+                          user: widget.user,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: const Text('تسجيل الخروج'),
+                onTap: widget.onExit,
+              ),
+            ],
+          ),
+        ),
+      );
 
   Widget home() {
     final active = orders
-        .where((o) => ['pending', 'accepted', 'picked_up', 'on_the_way']
-            .contains(o['status']))
+        .where(
+          (o) => [
+            'pending',
+            'accepted',
+            'picked_up',
+            'on_the_way',
+          ].contains(o['status']),
+        )
         .length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SizedBox(height: 14),
-      Text('أهلاً، ' + (widget.user['name'] ?? '') + ' 👋',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 14),
+        Text(
+          'أهلاً، ' + (widget.user['name'] ?? '') + ' 👋',
           style: const TextStyle(
-              fontSize: 25, fontWeight: FontWeight.w900, color: ink)),
-      const SizedBox(height: 8),
-      Text(role == 'driver' ? 'لوحة السائق' : 'خدمات التوصيل في مكان واحد',
-          style: const TextStyle(color: Colors.grey)),
-      if (role == 'driver')
-        Card(
+            fontSize: 25,
+            fontWeight: FontWeight.w900,
+            color: ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          role == 'driver' ? 'لوحة السائق' : 'خدمات التوصيل في مكان واحد',
+          style: const TextStyle(color: Colors.grey),
+        ),
+        if (role == 'driver')
+          Card(
             child: SwitchListTile(
-                title: const Text('استقبال الطلبات'),
-                value: widget.user['online'] == true,
-                onChanged: presence)),
-      if (role == 'user')
-        Card(
+              title: const Text('استقبال الطلبات'),
+              value: widget.user['online'] == true,
+              onChanged: presence,
+            ),
+          ),
+        if (role == 'user')
+          Card(
             child: ListTile(
-                leading: const Icon(Icons.local_shipping, color: orange),
-                title: const Text('اطلب توصيل'),
-                subtitle: const Text('أرسل طلبك وتابع حالته'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: newOrder)),
-      const SizedBox(height: 10),
-      Card(
+              leading: const Icon(Icons.local_shipping, color: orange),
+              title: const Text('اطلب توصيل'),
+              subtitle: const Text('أرسل طلبك وتابع حالته'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: newOrder,
+            ),
+          ),
+        const SizedBox(height: 10),
+        Card(
           child: ListTile(
-              title: const Text('الطلبات الحالية'),
-              leading: const Icon(Icons.receipt_long, color: orange),
-              trailing: Text(active.toString()))),
-      Card(
+            title: const Text('الطلبات الحالية'),
+            leading: const Icon(Icons.receipt_long, color: orange),
+            trailing: Text(active.toString()),
+          ),
+        ),
+        Card(
           child: ListTile(
-              title: const Text('رصيد المحفظة'),
-              leading: const Icon(Icons.account_balance_wallet, color: orange),
-              trailing: Text((wallet['balance'] ?? 0).toString() +
+            title: const Text('رصيد المحفظة'),
+            leading: const Icon(Icons.account_balance_wallet, color: orange),
+            trailing: Text(
+              (wallet['balance'] ?? 0).toString() +
                   ' ' +
-                  (wallet['currency'] ?? 'ILS').toString()))),
-      const SizedBox(height: 16),
-      const Text('آخر الطلبات',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-      ...orders.take(3).map(orderCard)
-    ]);
+                  (wallet['currency'] ?? 'ILS').toString(),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'آخر الطلبات',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        ...orders.take(3).map(orderCard),
+      ],
+    );
   }
 
-  Widget orderList() =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SizedBox(height: 12),
-        const Text('طلباتي',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        ...orders.map(orderCard)
-      ]);
+  Widget orderList() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 12),
+          const Text(
+            'طلباتي',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          ...orders.map(orderCard),
+        ],
+      );
   Widget orderCard(Map<String, dynamic> o) {
     const labels = {
       'pending': 'قيد الانتظار',
@@ -533,64 +807,82 @@ class _DashboardState extends State<Dashboard> {
       'picked_up': 'تم الاستلام',
       'on_the_way': 'قيد التوصيل',
       'delivered': 'تم التسليم',
-      'cancelled': 'ملغي'
+      'cancelled': 'ملغي',
     };
     const next = {
       'pending': 'قبول الطلب',
       'accepted': 'استلام الطلب',
       'picked_up': 'بدء التوصيل',
-      'on_the_way': 'تأكيد التسليم'
+      'on_the_way': 'تأكيد التسليم',
     };
     final status = o['status']?.toString() ?? 'pending';
     final id = o['id']?.toString() ?? '';
     return Card(
-        margin: const EdgeInsets.only(bottom: 10),
-        child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [
-                    Expanded(
-                        child: Text(
-                            'طلب #' + (id.length > 8 ? id.substring(0, 8) : id),
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold))),
-                    Text(labels[status] ?? status)
-                  ]),
-                  const SizedBox(height: 8),
-                  Text(o['address']?.toString() ?? '—'),
-                  if (role == 'driver' && next.containsKey(status))
-                    FilledButton(
-                        onPressed: () => advance(o), child: Text(next[status]!))
-                ])));
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'طلب #' + (id.length > 8 ? id.substring(0, 8) : id),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Text(labels[status] ?? status),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(o['address']?.toString() ?? '—'),
+            if (role == 'driver' && next.containsKey(status))
+              FilledButton(
+                onPressed: () => advance(o),
+                child: Text(next[status]!),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
-  Widget profile() => Column(children: [
-        const SizedBox(height: 18),
-        Card(
+  Widget profile() => Column(
+        children: [
+          const SizedBox(height: 18),
+          Card(
             child: ListTile(
-                title: Text(widget.user['name']?.toString() ?? ''),
-                subtitle: Text(widget.user['phone']?.toString() ?? ''),
-                leading: const CircleAvatar(child: Icon(Icons.person)))),
-        Card(
+              title: Text(widget.user['name']?.toString() ?? ''),
+              subtitle: Text(widget.user['phone']?.toString() ?? ''),
+              leading: const CircleAvatar(child: Icon(Icons.person)),
+            ),
+          ),
+          Card(
             child: ListTile(
-                title: const Text('نوع الحساب'),
-                subtitle: Text(role == 'driver'
+              title: const Text('نوع الحساب'),
+              subtitle: Text(
+                role == 'driver'
                     ? 'سائق'
                     : role == 'company'
                         ? 'شركة / مصلحة'
-                        : 'مستخدم'))),
-        Card(
+                        : 'مستخدم',
+              ),
+            ),
+          ),
+          Card(
             child: ListTile(
-                title: const Text('المحافظة'),
-                subtitle:
-                    Text(govs[widget.user['governorateId']] ?? 'غير محددة'))),
-        OutlinedButton.icon(
+              title: const Text('المحافظة'),
+              subtitle: Text(govs[widget.user['governorateId']] ?? 'غير محددة'),
+            ),
+          ),
+          OutlinedButton.icon(
             onPressed: widget.onExit,
             icon: const Icon(Icons.logout),
-            label: const Text('تسجيل الخروج'))
-      ]);
+            label: const Text('تسجيل الخروج'),
+          ),
+        ],
+      );
 }
 
 class ErrorText extends StatelessWidget {
@@ -598,10 +890,12 @@ class ErrorText extends StatelessWidget {
   final String value;
   @override
   Widget build(BuildContext c) => Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
           color: const Color(0xFFFFEEEE),
-          borderRadius: BorderRadius.circular(12)),
-      child: Text(value, style: const TextStyle(color: Color(0xFFB42318))));
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(value, style: const TextStyle(color: Color(0xFFB42318))),
+      );
 }
