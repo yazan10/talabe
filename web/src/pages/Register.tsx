@@ -8,6 +8,7 @@ import { VEHICLE_TYPES } from '@/types'
 import { governorates } from '@/data/westBankRegions'
 import { User, Phone, Lock, Building2, Truck, Upload, Camera } from 'lucide-react'
 import { clsx } from 'clsx'
+import { readJsonResponse } from '@/lib/apiResponse'
 
 const roles: { id: UserRole; label: string; icon: React.ReactNode; desc: string }[] = [
   { id: 'user', label: 'مستخدم', icon: <User className="h-5 w-5" />, desc: 'اطلب توصيل بسهولة' },
@@ -51,8 +52,9 @@ export function Register() {
     setError('')
     try {
       const response = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ name, phone, password, role, governorateId, vehicleType, licenseImageUrl: licensePreview }) })
-      const data = await response.json()
+      const data = await readJsonResponse<{ user?: import('@/types').User; error?: string }>(response)
       if (!response.ok) throw new Error(data.error || 'تعذر إنشاء الحساب')
+      if (!data.user) throw new Error('تم الاتصال بالخادم لكن بيانات الحساب غير مكتملة.')
       login(data.user)
       navigate(`/dashboard/${data.user.role}`)
     } catch (err) { setError(err instanceof Error ? err.message : 'تعذر إنشاء الحساب') }
