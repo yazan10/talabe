@@ -1,6 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:geolocator/geolocator.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -475,11 +478,40 @@ class _DashboardState extends State<Dashboard> {
   String? error;
   List<Map<String, dynamic>> orders = [];
   Map<String, dynamic> wallet = {};
+  Timer? _locationTimer;
+  bool _driverOnline = false;
   String get role => widget.user['role']?.toString() ?? 'user';
   @override
   void initState() {
     super.initState();
+    _driverOnline = widget.user['online'] == true;
     load();
+    if (role == 'driver') {
+      _locationTimer = Timer.periodic(const Duration(seconds: 20), (_) => sendLocation());
+    }
+  }
+
+  @override
+  void dispose() {
+    _locationTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<Position?> currentPosition() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return null;
+    return Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)));
+  }
+
+  Future<void> sendLocation() async {
+    if (!_driverOnline || !mounted) return;
+    try {
+      final position = await currentPosition();
+      if (position == null) return;
+      await widget.api.put('/drivers/location', data: {'latitude': position.latitude, 'longitude': position.longitude});
+    } catch (_) {}
   }
 
   Future<void> load() async {
@@ -503,7 +535,13 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> presence(bool v) async {
     try {
-      await widget.api.put('/drivers/presence', data: {'online': v});
+      Position? position;
+      if (v) {
+        position = await currentPosition();
+        if (position == null) throw Exception('فعّل صلاحية الموقع GPS لتشغيل استقبال الطلبات.');
+      }
+      await widget.api.put('/drivers/presence', data: {'online': v, if (position != null) 'latitude': position.latitude, if (position != null) 'longitude': position.longitude});
+      _driverOnline = v;
       await load();
     } catch (e) {
       setState(() => error = e.toString());
@@ -662,6 +700,7 @@ class _DashboardState extends State<Dashboard> {
               ...[
                 ('الرئيسية', 'home', Icons.home),
                 ('وجهتي', 'destination', Icons.map),
+                if (role == 'driver') ('الطلبات المتاحة', 'open_orders', Icons.local_shipping),
                 ('طلباتي', 'orders', Icons.receipt_long),
                 ('طلب جديد', 'new_order', Icons.add_box),
                 ('حسابي', 'profile', Icons.person),
