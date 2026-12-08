@@ -2,6 +2,8 @@
 
 import 'package:flutter/material.dart';
 
+import 'live_tracking_page.dart';
+
 import 'api_client.dart';
 
 const _orange = Color(0xFFF97316);
@@ -169,22 +171,41 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
   Future<void> newOrder({String? driverId}) async {
     final address = await ask('طلب توصيل', 'عنوان الاستلام أو التوصيل');
     if (address == null || address.isEmpty) return;
+    final items = <Map<String, dynamic>>[];
+    while (items.length < 30) {
+      final name = await ask('إضافة صنف ${items.length + 1}', 'اسم المنتج / الصنف (اتركه فارغاً للمتابعة)');
+      if (name == null || name.isEmpty) break;
+      final priceText = await ask('سعر الصنف', 'السعر التقديري بالشيكل');
+      if (priceText == null) break;
+      final price = double.tryParse(priceText.replaceAll(',', '.'));
+      if (price == null || price < 0) {
+        if (mounted) setState(() => error = 'السعر غير صحيح');
+        return;
+      }
+      final quantityText = await ask('الكمية', 'أدخل عدد القطع');
+      final quantity = int.tryParse(quantityText ?? '');
+      if (quantity == null || quantity < 1 || quantity > 999) {
+        if (mounted) setState(() => error = 'الكمية غير صحيحة');
+        return;
+      }
+      items.add({'name': name, 'price': price, 'quantity': quantity});
+    }
     final notes = await ask('ملاحظات إضافية', 'تفاصيل الطلب (اختياري)');
     await act(
       () => widget.api.post(
         '/orders',
         data: {
           'address': address,
-          'items': <Map<String, dynamic>>[],
+          'items': items,
           'governorateId': widget.user['governorateId'],
           'driverId': driverId,
           'notes': notes,
         },
       ),
     );
-    if (mounted)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تم إرسال الطلب')));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم إرسال الطلب مع ${items.length} صنف')),
+    );
   }
 
   Future<void> addEmployee() async {
@@ -506,6 +527,14 @@ class _TalabeFeaturePageState extends State<TalabeFeaturePage> {
                 const SizedBox(height: 6),
                 _status(status),
                 Text('${o['total_amount'] ?? 0} ${o['currency'] ?? 'ILS'}'),
+                if (['accepted', 'picked_up', 'on_the_way'].contains(status))
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => LiveTrackingPage(api: widget.api, orderId: id),
+                    )),
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('تتبع السائق مباشرة'),
+                  ),
                 if (widget.user['role'] == 'user' &&
                     [
                       'pending',
