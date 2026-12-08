@@ -668,6 +668,9 @@ class _DashboardState extends State<Dashboard> {
       ),
     );
     if (!mounted) { address.dispose(); notes.dispose(); return; }
+    Position? destinationPosition;
+    try { destinationPosition = await currentPosition(); } catch (_) {}
+    if (!mounted) { address.dispose(); notes.dispose(); return; }
     if (notesOk != null) {
       try {
         await widget.api.post('/orders', data: {
@@ -675,6 +678,8 @@ class _DashboardState extends State<Dashboard> {
           'items': items,
           'notes': notes.text.trim(),
           'governorateId': widget.user['governorateId'],
+          if (destinationPosition != null) 'destinationLat': destinationPosition.latitude,
+          if (destinationPosition != null) 'destinationLng': destinationPosition.longitude,
         });
         await load();
       } catch (e) { if (mounted) setState(() => error = e.toString()); }
