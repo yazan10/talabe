@@ -14,6 +14,14 @@ function hash(v:string){return createHash("sha256").update(v).digest("hex")}
 async function auth(req:IncomingMessage):Promise<User|null>{const raw=cookie(req,cookieName);if(!raw)return null;const q=await pool.query(`SELECT u.*,COALESCE(c.id,ec.id) company_id,dp.vehicle_type,dp.license_verified,dp.is_online FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN companies c ON c.owner_id=u.id LEFT JOIN company_employees ce ON ce.user_id=u.id LEFT JOIN companies ec ON ec.id=ce.company_id LEFT JOIN driver_profiles dp ON dp.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.is_active=true LIMIT 1`,[hash(raw)]);if(!q.rowCount)return null;const u=q.rows[0];return{id:u.id,name:u.name,email:u.email,phone:u.phone,role:u.role,avatarUrl:u.avatar_url,createdAt:u.created_at,companyId:u.company_id,subscriptionActive:u.role==="user"||Boolean(u.company_id),subscriptionExpiresAt:null,vehicleType:u.vehicle_type,licenseVerified:u.license_verified,online:u.is_online,governorateId:u.governorate_id,regionId:u.region_id,countryCode:u.country_code||"PS",localityName:u.locality_name||null,localityId:u.locality_id||null}}
 function safeUser(u:any){return{id:u.id,name:u.name,email:u.email,phone:u.phone,role:u.role,avatarUrl:u.avatar_url,createdAt:u.created_at,companyId:u.company_id||null,subscriptionActive:u.role==="user"||Boolean(u.company_id),subscriptionExpiresAt:null,vehicleType:u.vehicle_type||null,licenseVerified:u.license_verified??null,online:u.is_online??false,governorateId:u.governorate_id||null,regionId:u.region_id||null,countryCode:u.country_code||"PS",localityName:u.locality_name||null,localityId:u.locality_id||null}}
 async function createSession(userId:string,res:ServerResponse){const token=randomBytes(32).toString("hex");await pool.query("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')",[userId,hash(token)]);cookieOut(res,token,30*86400)}
+
+async function adminAuth(req:IncomingMessage):Promise<any|null>{
+ const raw=cookie(req,"talabe_admin_session");if(!raw)return null;
+ const q=await pool.query("SELECT a.id,a.name,a.email,a.role FROM admin_sessions s JOIN admin_accounts a ON a.id=s.admin_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.is_active=true LIMIT 1",[hash(raw)]);
+ return q.rowCount?q.rows[0]:null;
+}
+function adminCookieOut(res:ServerResponse,value:string,age:number){res.setHeader("Set-Cookie",`talabe_admin_session=${value}; HttpOnly; Path=/api; SameSite=Lax; Secure; Max-Age=${age}`)}
+
 function haversine(lat1:number,lon1:number,lat2:number,lon2:number){const R=6371,dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180,a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(a))}
 async function roadMatrix(candidates:any[],destinationLat:number,destinationLng:number){
  const base=(process.env.OSRM_BASE_URL||"").trim().replace(/\/$/,"");
@@ -38,6 +46,91 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
   if(!process.env.TALABE_DATABASE_URL)return json(res,503,{error:"Database not configured"});
   const url=new URL(req.url||"/api", "https://talabe.invalid");const path=url.pathname.replace(/^\/api\/?/,"").replace(/\/$/,"");const method=req.method||"GET";
   let body:any={};if(["POST","PATCH","PUT"].includes(method)){let raw="";for await(const chunk of req)raw+=chunk;if(raw){try{body=JSON.parse(raw)}catch{return json(res,400,{error:"Invalid JSON"})}}}
+
+  if(path==="admin/auth/login"&&method==="POST"){
+   const email=String(body.email||"").trim().toLowerCase(),password=String(body.password||"");
+   if(!email||!password)return json(res,400,{error:"أدخل البريد وكلمة المرور"});
+   const q=await pool.query("SELECT id,name,email,role,password_hash FROM admin_accounts WHERE lower(email)=lower($1) AND is_active=true LIMIT 1",[email]);
+   if(!q.rowCount||!bcrypt.compareSync(password,q.rows[0].password_hash))return json(res,401,{error:"بيانات الدخول غير صحيحة"});
+   const token=randomBytes(32).toString("hex");
+   await pool.query("INSERT INTO admin_sessions(admin_id,token_hash,expires_at) VALUES($1,$2,now()+interval '12 hours')",[q.rows[0].id,hash(token)]);
+   await pool.query("UPDATE admin_accounts SET last_login_at=now(),updated_at=now() WHERE id=$1",[q.rows[0].id]);
+   adminCookieOut(res,token,12*60*60);
+   return json(res,200,{ok:true,admin:{id:q.rows[0].id,name:q.rows[0].name,email:q.rows[0].email,role:q.rows[0].role}});
+  }
+  if(path==="admin/auth/logout"&&method==="POST"){
+   const raw=cookie(req,"talabe_admin_session");if(raw)await pool.query("DELETE FROM admin_sessions WHERE token_hash=$1",[hash(raw)]);
+   adminCookieOut(res,"",0);return json(res,200,{ok:true});
+  }
+  if(path==="admin/auth/me"&&method==="GET"){
+   const admin=await adminAuth(req);return admin?json(res,200,{admin}):json(res,401,{error:"Unauthorized"});
+  }
+  if(path.startsWith("admin/")&&!path.startsWith("admin/auth/")){
+   const admin=await adminAuth(req);if(!admin)return json(res,401,{error:"Unauthorized"});
+   if(path==="admin/overview"&&method==="GET"){
+    const [users,drivers,orders,today]=await Promise.all([
+     pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE is_active)::int active FROM users"),
+     pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE is_online)::int online,COUNT(*) FILTER(WHERE license_verified)::int verified FROM driver_profiles"),
+     pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='pending')::int pending,COUNT(*) FILTER(WHERE status='delivered')::int delivered FROM orders"),
+     pool.query("SELECT COUNT(*)::int total FROM orders WHERE created_at>=date_trunc('day',now())")
+    ]);
+    return json(res,200,{users:users.rows[0],drivers:drivers.rows[0],orders:orders.rows[0],today:today.rows[0]});
+   }
+   if(path==="admin/users"&&method==="GET"){
+    const term=String(url.searchParams.get("q")||"").trim(),role=String(url.searchParams.get("role")||"").trim();
+    const q=await pool.query("SELECT id,name,email,phone,role,is_active,created_at FROM users WHERE ($1='' OR name ILIKE '%'||$1||'%' OR COALESCE(email,'') ILIKE '%'||$1||'%' OR COALESCE(phone,'') ILIKE '%'||$1||'%') AND ($2='' OR role=$2) ORDER BY created_at DESC LIMIT 200",[term,role]);
+    return json(res,200,{users:q.rows});
+   }
+   if(path==="admin/orders"&&method==="GET"){
+    const status=String(url.searchParams.get("status")||"").trim();
+    const q=await pool.query("SELECT o.id,o.status,o.total_amount,o.delivery_fee,o.address,o.created_at,c.name customer_name,d.name driver_name FROM orders o JOIN users c ON c.id=o.customer_id LEFT JOIN users d ON d.id=o.driver_id WHERE ($1='' OR o.status=$1) ORDER BY o.created_at DESC LIMIT 200",[status]);
+    return json(res,200,{orders:q.rows});
+   }
+   const activeMatch=path.match(/^admin\/users\/([0-9a-f-]+)\/active$/i);
+   if(activeMatch&&method==="PATCH"){
+    if(typeof body.active!=="boolean")return json(res,400,{error:"active boolean required"});
+    const q=await pool.query("UPDATE users SET is_active=$2,updated_at=now() WHERE id=$1 RETURNING id,name,email,role,is_active",[activeMatch[1],body.active]);
+    if(!q.rowCount)return json(res,404,{error:"User not found"});
+    if(!body.active)await pool.query("UPDATE driver_profiles SET is_online=false WHERE user_id=$1",[activeMatch[1]]);
+    await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,details) VALUES($1,$2,'user',$3,jsonb_build_object('active',$4))",[admin.id,body.active?"user.activated":"user.deactivated",activeMatch[1],body.active]);
+    return json(res,200,{ok:true,user:q.rows[0]});
+   }
+   const verifyMatch=path.match(/^admin\/drivers\/([0-9a-f-]+)\/verify$/i);
+   if(verifyMatch&&method==="PATCH"){
+    if(typeof body.verified!=="boolean")return json(res,400,{error:"verified boolean required"});
+    const q=await pool.query("UPDATE driver_profiles SET license_verified=$2,updated_at=now() WHERE user_id=$1 RETURNING user_id,license_verified",[verifyMatch[1],body.verified]);
+    if(!q.rowCount)return json(res,404,{error:"Driver profile not found"});
+    await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,details) VALUES($1,$2,'driver',$3,jsonb_build_object('verified',$4))",[admin.id,body.verified?"driver.verified":"driver.unverified",verifyMatch[1],body.verified]);
+    return json(res,200,{ok:true,driver:q.rows[0]});
+   }
+   if(path==="admin/announcements"&&method==="GET"){
+    const q=await pool.query("SELECT id,title,body,audience,is_published,starts_at,ends_at,created_at FROM admin_announcements ORDER BY created_at DESC LIMIT 100");
+    return json(res,200,{announcements:q.rows});
+   }
+   if(path==="admin/announcements"&&method==="POST"){
+    const title=String(body.title||"").trim(),content=String(body.body||"").trim(),audience=String(body.audience||"all");
+    if(!title||!content||!["all","customers","drivers","companies"].includes(audience))return json(res,400,{error:"عنوان ونص وجمهور صالح مطلوبة"});
+    const q=await pool.query("INSERT INTO admin_announcements(title,body,audience,is_published,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,title,body,audience,is_published,created_at",[title,content,audience,Boolean(body.isPublished),admin.id]);
+    await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id) VALUES($1,'announcement.created','announcement',$2)",[admin.id,q.rows[0].id]);
+    return json(res,201,{announcement:q.rows[0]});
+   }
+   if(path==="admin/site-settings"&&method==="GET"){
+    const q=await pool.query("SELECT key,value,updated_at FROM admin_site_settings ORDER BY key");
+    return json(res,200,{settings:q.rows});
+   }
+   if(path==="admin/site-settings"&&method==="PATCH"){
+    const key=String(body.key||"").trim();if(!/^[a-z0-9_.-]{2,80}$/i.test(key)||body.value===undefined)return json(res,400,{error:"مفتاح أو قيمة غير صالحة"});
+    const q=await pool.query("INSERT INTO admin_site_settings(key,value,updated_by,updated_at) VALUES($1,$2::jsonb,$3,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=now() RETURNING key,value,updated_at",[key,JSON.stringify(body.value),admin.id]);
+    await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id) VALUES($1,'site_setting.updated','site_setting',$2)",[admin.id,key]);
+    return json(res,200,{setting:q.rows[0]});
+   }
+   if(path==="admin/audit"&&method==="GET"){
+    const q=await pool.query("SELECT l.id,l.action,l.target_type,l.target_id,l.details,l.created_at,a.name admin_name FROM admin_audit_logs l LEFT JOIN admin_accounts a ON a.id=l.admin_id ORDER BY l.created_at DESC LIMIT 100");
+    return json(res,200,{logs:q.rows});
+   }
+   return json(res,404,{error:"Admin route not found"});
+  }
+
   if(path==="admin/verify-driver"&&method==="POST"){const expected=process.env.TALABE_ADMIN_KEY||"",provided=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");if(!expected||!provided||!timingSafeEqual(createHash("sha256").update(expected).digest(),createHash("sha256").update(provided).digest()))return json(res,401,{error:"Unauthorized"});if(!body.driverId||typeof body.verified!=="boolean")return json(res,400,{error:"driverId and verified required"});const q=await pool.query("UPDATE driver_profiles SET license_verified=$2,updated_at=now() WHERE user_id=$1 RETURNING user_id,license_verified",[body.driverId,body.verified]);if(!q.rowCount)return json(res,404,{error:"Driver profile not found"});await pool.query("INSERT INTO notifications(user_id,title,body,data) VALUES($1,$2,$3,jsonb_build_object('verified',$4))",[body.driverId,"تحديث توثيق السائق",body.verified?"تم توثيق رخصتك ويمكنك استقبال الطلبات":"تم إيقاف توثيق الرخصة",body.verified]);return json(res,200,{ok:true,driver:q.rows[0]})}
     if(path==="admin/road-reports"&&method==="GET"){
    const expected=process.env.TALABE_ADMIN_KEY||"",provided=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
