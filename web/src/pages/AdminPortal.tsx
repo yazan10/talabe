@@ -159,7 +159,7 @@ export function AdminPortal() {
       <div className="lg:mr-64">
         <header className="sticky top-0 z-10 flex min-h-20 items-center justify-between border-b border-white/10 bg-[#100b14]/90 px-4 backdrop-blur-xl md:px-8">
           <div><p className="text-xs text-white/40">مركز إدارة المنصة</p><h1 className="text-xl font-black">{title}</h1></div>
-          <div className="flex items-center gap-3"><span className="hidden rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-300 sm:inline-flex"><ShieldCheck size={14} className="ml-2" /> مشرف رئيسي</span><button onClick={logout} className="rounded-xl border border-white/10 p-3 text-white/60 hover:text-white lg:hidden" aria-label="تسجيل الخروج"><LogOut size={18} /></button></div>
+          <div className="flex items-center gap-2"><button onClick={() => setPasswordChange(true)} className="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-orange-200 hover:bg-white/5">تغيير كلمة المرور</button><span className="hidden rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-300 sm:inline-flex"><ShieldCheck size={14} className="ml-2" /> مشرف رئيسي</span><button onClick={logout} className="rounded-xl border border-white/10 p-3 text-white/60 hover:text-white lg:hidden" aria-label="تسجيل الخروج"><LogOut size={18} /></button></div>
         </header>
         <main className="p-4 md:p-8">
           {notice && <div className="mb-5 flex items-center justify-between rounded-xl border border-orange-400/20 bg-orange-400/10 p-3 text-sm text-orange-100"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="إغلاق"><XCircle size={17} /></button></div>}
