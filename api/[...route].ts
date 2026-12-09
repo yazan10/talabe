@@ -44,9 +44,18 @@ function normalizePhone(v:string){return v.replace(/[^0-9+]/g,"")}
 export default async function handler(req:IncomingMessage,res:ServerResponse){
  try{
   if(!process.env.TALABE_DATABASE_URL)return json(res,503,{error:"Database not configured"});
-  const url=new URL(req.url||"/api", "https://talabe.invalid");const path=url.pathname.replace(/^\/api\/?/,"").replace(/\/$/,"");const method=req.method||"GET";
+  const url=new URL(req.url||"/api", "https://talabe.invalid");
+  // Vercel catch-all functions may expose the matched segments as req.query.route.
+  // Prefer that parameter when present; otherwise fall back to the original request URL.
+  const routeValue=(req as any).query?.route;
+  const routePath=Array.isArray(routeValue)?routeValue.join("/"):typeof routeValue==="string"?routeValue:"";
+  const rawPath=routePath||url.pathname;
+  const path=rawPath.replace(/^\/api\/?/,"").replace(/^\/+|\/+$/g,"").replace(/^index\//,"");
+  const method=req.method||"GET";
   let body:any={};if(["POST","PATCH","PUT"].includes(method)){let raw="";for await(const chunk of req)raw+=chunk;if(raw){try{body=JSON.parse(raw)}catch{return json(res,400,{error:"Invalid JSON"})}}}
 
+
+  if((path===""||path==="health")&&method==="GET")return json(res,200,{ok:true,service:"talabe-api",timestamp:new Date().toISOString()});
 
   if(path==="site/settings"&&method==="GET"){
    const q=await pool.query("SELECT key,value FROM admin_site_settings WHERE key IN ('homepage.notice','site.maintenance')");
