@@ -47,6 +47,13 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
   const url=new URL(req.url||"/api", "https://talabe.invalid");const path=url.pathname.replace(/^\/api\/?/,"").replace(/\/$/,"");const method=req.method||"GET";
   let body:any={};if(["POST","PATCH","PUT"].includes(method)){let raw="";for await(const chunk of req)raw+=chunk;if(raw){try{body=JSON.parse(raw)}catch{return json(res,400,{error:"Invalid JSON"})}}}
 
+
+  if(path==="site/settings"&&method==="GET"){
+   const q=await pool.query("SELECT key,value FROM admin_site_settings WHERE key IN ('homepage.notice','site.maintenance')");
+   const settings:Record<string,any>={};for(const row of q.rows)settings[row.key]=row.value;
+   return json(res,200,{settings});
+  }
+
   if(path==="admin/auth/login"&&method==="POST"){
    const email=String(body.email||"").trim().toLowerCase(),password=String(body.password||"");
    if(!email||!password)return json(res,400,{error:"أدخل البريد وكلمة المرور"});
