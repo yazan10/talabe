@@ -28,6 +28,7 @@ import { QuickList } from '@/pages/QuickList'
 import { DriverDashboard } from '@/pages/dashboards/DriverDashboard'
 import { CompanyDashboard } from '@/pages/dashboards/CompanyDashboard'
 import { useAuthStore } from '@/stores/authStore'
+import { AdminPortal } from '@/pages/AdminPortal'
 
 function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles?: string[] }) {
   const { isAuthenticated, user } = useAuthStore()
@@ -67,12 +68,14 @@ function AnimatedRoutes() {
 }
 
 export default function App() {
+  const location = useLocation()
   const [showSplash, setShowSplash] = useState(true)
   const [refreshKey, setRefreshKey] = useState(0)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const refreshSession = useAuthStore((s) => s.refreshSession)
   useEffect(() => { void refreshSession() }, [refreshSession])
   const handleRefresh = useCallback(async () => { setRefreshKey(k => k + 1) }, [])
+  if (location.pathname.startsWith('/admin')) return <AdminPortal />
   if (showSplash) return <SplashScreen onFinish={() => setShowSplash(false)} />
   return <div className="flex min-h-screen flex-col bg-surface-50 pb-24 md:pb-0"><Navbar /><PullToRefresh onRefresh={handleRefresh}><div key={refreshKey}><AnimatedRoutes /></div></PullToRefresh>{isAuthenticated && <MobileBottomNav />}<footer className="mt-auto border-t border-surface-100 bg-white px-4 py-5 text-center text-xs text-surface-400"><p>جميع الحقوق محفوظة لطلبي © 2026</p><p className="mt-1">صنع بواسطة يزن سلاق</p></footer></div>
 }
