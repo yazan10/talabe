@@ -71,11 +71,13 @@ export default function App() {
   const location = useLocation()
   const [showSplash, setShowSplash] = useState(true)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [siteNotice, setSiteNotice] = useState<string | null>(null)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const refreshSession = useAuthStore((s) => s.refreshSession)
   useEffect(() => { void refreshSession() }, [refreshSession])
+  useEffect(() => { fetch('/api/site/settings').then(r => r.ok ? r.json() : null).then(data => { const notice = data?.settings?.['homepage.notice']; if (notice?.enabled && typeof notice.text === 'string') setSiteNotice(notice.text) }).catch(() => undefined) }, [])
   const handleRefresh = useCallback(async () => { setRefreshKey(k => k + 1) }, [])
   if (location.pathname.startsWith('/admin')) return <AdminPortal />
   if (showSplash) return <SplashScreen onFinish={() => setShowSplash(false)} />
-  return <div className="flex min-h-screen flex-col bg-surface-50 pb-24 md:pb-0"><Navbar /><PullToRefresh onRefresh={handleRefresh}><div key={refreshKey}><AnimatedRoutes /></div></PullToRefresh>{isAuthenticated && <MobileBottomNav />}<footer className="mt-auto border-t border-surface-100 bg-white px-4 py-5 text-center text-xs text-surface-400"><p>جميع الحقوق محفوظة لطلبي © 2026</p><p className="mt-1">صنع بواسطة يزن سلاق</p></footer></div>
+  return <div className="flex min-h-screen flex-col bg-surface-50 pb-24 md:pb-0">{siteNotice && <div className="bg-[#7b263c] px-4 py-2 text-center text-sm font-semibold text-white">{siteNotice}</div>}<Navbar /><PullToRefresh onRefresh={handleRefresh}><div key={refreshKey}><AnimatedRoutes /></div></PullToRefresh>{isAuthenticated && <MobileBottomNav />}<footer className="mt-auto border-t border-surface-100 bg-white px-4 py-5 text-center text-xs text-surface-400"><p>جميع الحقوق محفوظة لطلبي © 2026</p><p className="mt-1">صنع بواسطة يزن سلاق</p></footer></div>
 }
