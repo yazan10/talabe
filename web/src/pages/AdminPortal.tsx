@@ -35,6 +35,9 @@ export function AdminPortal() {
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordChange, setPasswordChange] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
   const [announcement, setAnnouncement] = useState({ title: '', body: '', audience: 'all', isPublished: true })
   const [setting, setSetting] = useState({ key: 'homepage.notice', value: '{ "enabled": true, "text": "مرحباً بكم في طلبي" }' })
 
@@ -72,6 +75,17 @@ export function AdminPortal() {
       const result = await api<{ admin: Admin }>('admin/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
       setAdmin(result.admin); setPassword(''); setSection('overview')
     } catch (error) { setNotice(error instanceof Error ? error.message : 'تعذر تسجيل الدخول') }
+    finally { setBusy(false) }
+  }
+
+
+  async function changePassword(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true)
+    try {
+      await api('admin/auth/password', { method: 'PATCH', body: JSON.stringify({ currentPassword, newPassword }) })
+      setCurrentPassword(''); setNewPassword(''); setPasswordChange(false)
+      setNotice('تم تغيير كلمة المرور وإبطال الجلسات الأخرى')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'تعذر تغيير كلمة المرور') }
     finally { setBusy(false) }
   }
 
@@ -140,7 +154,7 @@ export function AdminPortal() {
       <aside className="fixed inset-y-0 right-0 z-20 hidden w-64 border-l border-white/10 bg-[#17101c] p-5 lg:block">
         <div className="mb-10 flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-orange-500 text-xl font-black">ط</div><div><p className="font-black">طلبي</p><p className="text-xs text-white/40">لوحة التحكم</p></div></div>
         <nav className="space-y-1">{nav.map(item => <button key={item.id} onClick={() => { setSection(item.id); setNotice('') }} className={'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-right text-sm font-semibold transition ' + (section === item.id ? 'bg-orange-500 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white')}><item.icon size={18} />{item.label}</button>)}</nav>
-        <div className="absolute bottom-5 right-5 left-5 rounded-2xl bg-white/[0.04] p-4"><p className="font-bold">{admin.name}</p><p className="mt-1 truncate text-xs text-white/40">{admin.email}</p><button onClick={logout} className="mt-4 flex items-center gap-2 text-sm text-red-300"><LogOut size={16} /> تسجيل الخروج</button></div>
+        <div className="absolute bottom-5 right-5 left-5 rounded-2xl bg-white/[0.04] p-4"><p className="font-bold">{admin.name}</p><p className="mt-1 truncate text-xs text-white/40">{admin.email}</p><button onClick={() => setPasswordChange(true)} className="mt-4 flex items-center gap-2 text-sm text-orange-200"><ShieldCheck size={16} /> تغيير كلمة المرور</button><button onClick={logout} className="mt-3 flex items-center gap-2 text-sm text-red-300"><LogOut size={16} /> تسجيل الخروج</button></div>
       </aside>
       <div className="lg:mr-64">
         <header className="sticky top-0 z-10 flex min-h-20 items-center justify-between border-b border-white/10 bg-[#100b14]/90 px-4 backdrop-blur-xl md:px-8">
@@ -159,6 +173,9 @@ export function AdminPortal() {
         </main>
         <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-white/10 bg-[#17101c]/95 px-1 py-2 backdrop-blur-xl lg:hidden">{nav.map(item => <button key={item.id} onClick={() => setSection(item.id)} aria-label={item.label} className={'flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1 text-[10px] ' + (section === item.id ? 'text-orange-300' : 'text-white/45')}><item.icon size={18} /><span className="max-w-14 truncate">{item.label}</span></button>)}</nav>
       </div>
+      
+      {passwordChange && <div className="fixed inset-0 z-40 grid place-items-center bg-black/70 p-4"><form onSubmit={changePassword} className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-[#211827] p-6 shadow-2xl"><div className="flex items-center justify-between"><h2 className="text-lg font-black">تغيير كلمة مرور الإدارة</h2><button type="button" onClick={() => setPasswordChange(false)} aria-label="إغلاق"><XCircle /></button></div><label className="block text-sm">كلمة المرور الحالية<input required type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-black/20 px-3" /></label><label className="block text-sm">كلمة المرور الجديدة (12 حرفاً على الأقل)<input required minLength={12} type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-black/20 px-3" /></label><div className="flex gap-2"><button disabled={busy} className="h-11 flex-1 rounded-xl bg-orange-500 font-bold">حفظ</button><button type="button" onClick={() => setPasswordChange(false)} className="h-11 rounded-xl border border-white/10 px-4">إلغاء</button></div></form></div>}
+
     </div>
   )
 }
