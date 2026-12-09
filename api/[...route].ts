@@ -65,7 +65,7 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
   if(path==="admin/auth/me"&&method==="GET"){
    const admin=await adminAuth(req);return admin?json(res,200,{admin}):json(res,401,{error:"Unauthorized"});
   }
-  if(path.startsWith("admin/")&&!path.startsWith("admin/auth/")){
+  if(path.startsWith("admin/")&&!path.startsWith("admin/auth/")&&path!=="admin/verify-driver"&&path!=="admin/road-reports"&&!/^admin\/road-reports\/[0-9a-f-]+$/i.test(path)){
    const admin=await adminAuth(req);if(!admin)return json(res,401,{error:"Unauthorized"});
    if(path==="admin/overview"&&method==="GET"){
     const [users,drivers,orders,today]=await Promise.all([
@@ -78,7 +78,7 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
    }
    if(path==="admin/users"&&method==="GET"){
     const term=String(url.searchParams.get("q")||"").trim(),role=String(url.searchParams.get("role")||"").trim();
-    const q=await pool.query("SELECT id,name,email,phone,role,is_active,created_at FROM users WHERE ($1='' OR name ILIKE '%'||$1||'%' OR COALESCE(email,'') ILIKE '%'||$1||'%' OR COALESCE(phone,'') ILIKE '%'||$1||'%') AND ($2='' OR role=$2) ORDER BY created_at DESC LIMIT 200",[term,role]);
+    const q=await pool.query("SELECT u.id,u.name,u.email,u.phone,u.role,u.is_active,u.created_at,dp.license_verified FROM users u LEFT JOIN driver_profiles dp ON dp.user_id=u.id WHERE ($1='' OR u.name ILIKE '%'||$1||'%' OR COALESCE(u.email,'') ILIKE '%'||$1||'%' OR COALESCE(u.phone,'') ILIKE '%'||$1||'%') AND ($2='' OR u.role=$2) ORDER BY u.created_at DESC LIMIT 200",[term,role]);
     return json(res,200,{users:q.rows});
    }
    if(path==="admin/orders"&&method==="GET"){
