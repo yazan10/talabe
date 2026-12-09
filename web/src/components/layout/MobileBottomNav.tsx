@@ -1,20 +1,20 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Home, Map, Package, User, Wallet } from 'lucide-react'
+import { Home, Map, Package, User, Wallet, MessageCircle, Heart } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useAuthStore } from '@/stores/authStore'
 
 const navItems = {
   user: [
     { to: '/dashboard/user', icon: Home, label: 'الرئيسية' },
-    { to: '/destination', icon: Map, label: 'وجهتي' },
     { to: '/orders', icon: Package, label: 'طلباتي' },
+    { to: '/chat', icon: MessageCircle, label: 'الدردشة' },
+    { to: '/favorites', icon: Heart, label: 'المفضلة' },
     { to: '/profile', icon: User, label: 'حسابي' },
   ],
   driver: [
     { to: '/dashboard/driver', icon: Home, label: 'الرئيسية' },
-    { to: '/destination', icon: Map, label: 'وجهتي' },
-    { to: '/orders', icon: Package, label: 'الطلبات' },
-    { to: '/wallet', icon: Wallet, label: 'المحفظة' },
+    { to: '/orders', icon: Package, label: 'طلباتي' },
+    { to: '/chat', icon: MessageCircle, label: 'الدردشة' },
     { to: '/profile', icon: User, label: 'حسابي' },
   ],
   company: [

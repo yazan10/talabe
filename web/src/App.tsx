@@ -23,6 +23,8 @@ import { Settings } from '@/pages/Settings'
 import { RateDriver } from '@/pages/RateDriver'
 import { Following } from '@/pages/Following'
 import { UserDashboard } from '@/pages/dashboards/UserDashboard'
+import { Chat } from '@/pages/Chat'
+import { QuickList } from '@/pages/QuickList'
 import { DriverDashboard } from '@/pages/dashboards/DriverDashboard'
 import { CompanyDashboard } from '@/pages/dashboards/CompanyDashboard'
 import { useAuthStore } from '@/stores/authStore'
@@ -42,6 +44,9 @@ function AnimatedRoutes() {
     <Route path="/register" element={<PageTransition><Register /></PageTransition>} />
     <Route path="/destination" element={<ProtectedRoute><PageTransition><Destination /></PageTransition></ProtectedRoute>} />
     <Route path="/orders" element={<ProtectedRoute><PageTransition><Orders /></PageTransition></ProtectedRoute>} />
+    <Route path="/chat" element={<ProtectedRoute allowedRoles={['user','driver']}><PageTransition><Chat /></PageTransition></ProtectedRoute>} />
+    <Route path="/cart" element={<ProtectedRoute allowedRoles={['user']}><PageTransition><QuickList kind="cart" /></PageTransition></ProtectedRoute>} />
+    <Route path="/favorites" element={<ProtectedRoute allowedRoles={['user']}><PageTransition><QuickList kind="favorites" /></PageTransition></ProtectedRoute>} />
     <Route path="/orders/new" element={<ProtectedRoute><PageTransition><NewOrder /></PageTransition></ProtectedRoute>} />
     <Route path="/profile" element={<ProtectedRoute><PageTransition><Profile /></PageTransition></ProtectedRoute>} />
     <Route path="/wallet" element={<ProtectedRoute><PageTransition><Wallet /></PageTransition></ProtectedRoute>} />
@@ -69,5 +74,5 @@ export default function App() {
   useEffect(() => { void refreshSession() }, [refreshSession])
   const handleRefresh = useCallback(async () => { setRefreshKey(k => k + 1) }, [])
   if (showSplash) return <SplashScreen onFinish={() => setShowSplash(false)} />
-  return <div className="flex min-h-screen flex-col bg-surface-50 pb-24 md:pb-0"><Navbar /><PullToRefresh onRefresh={handleRefresh}><div key={refreshKey}><AnimatedRoutes /></div></PullToRefresh>{isAuthenticated && <MobileBottomNav />}</div>
+  return <div className="flex min-h-screen flex-col bg-surface-50 pb-24 md:pb-0"><Navbar /><PullToRefresh onRefresh={handleRefresh}><div key={refreshKey}><AnimatedRoutes /></div></PullToRefresh>{isAuthenticated && <MobileBottomNav />}<footer className="mt-auto border-t border-surface-100 bg-white px-4 py-5 text-center text-xs text-surface-400"><p>جميع الحقوق محفوظة لطلبي © 2026</p><p className="mt-1">صنع بواسطة يزن سلاق</p></footer></div>
 }
