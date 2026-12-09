@@ -104,7 +104,7 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
    }
    if(path==="admin/orders"&&method==="GET"){
     const status=String(url.searchParams.get("status")||"").trim();
-    const q=await pool.query("SELECT o.id,o.status,o.total_amount,o.delivery_fee,o.address,o.created_at,c.name customer_name,d.name driver_name FROM orders o JOIN users c ON c.id=o.customer_id LEFT JOIN users d ON d.id=o.driver_id WHERE ($1='' OR o.status=$1) ORDER BY o.created_at DESC LIMIT 200",[status]);
+    const q=await pool.query("SELECT o.id,o.customer_id,o.driver_id,o.status,o.total_amount,o.delivery_fee,o.address,o.created_at,c.name customer_name,d.name driver_name FROM orders o JOIN users c ON c.id=o.customer_id LEFT JOIN users d ON d.id=o.driver_id WHERE ($1='' OR o.status=$1) ORDER BY o.created_at DESC LIMIT 200",[status]);
     return json(res,200,{orders:q.rows});
    }
    const activeMatch=path.match(/^admin\/users\/([0-9a-f-]+)\/active$/i);
@@ -124,6 +124,21 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
     await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,details) VALUES($1,$2,'driver',$3,jsonb_build_object('verified',$4))",[admin.id,body.verified?"driver.verified":"driver.unverified",verifyMatch[1],body.verified]);
     return json(res,200,{ok:true,driver:q.rows[0]});
    }
+
+   const orderStatusMatch=path.match(/^admin\/orders\/([0-9a-f-]+)\/status$/i);
+   if(orderStatusMatch&&method==="PATCH"){
+    const nextStatus=String(body.status||"");
+    if(!["pending","accepted","picked_up","on_the_way","delivered","cancelled"].includes(nextStatus))return json(res,400,{error:"حالة الطلب غير صالحة"});
+    const q=await pool.query("UPDATE orders SET status=$2,updated_at=now(),accepted_at=CASE WHEN $2='accepted' THEN COALESCE(accepted_at,now()) ELSE accepted_at END,delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END WHERE id=$1 RETURNING id,customer_id,driver_id,status",[orderStatusMatch[1],nextStatus]);
+    if(!q.rowCount)return json(res,404,{error:"Order not found"});
+    const order=q.rows[0];
+    if(order.driver_id)await pool.query("UPDATE driver_profiles SET active_orders=(SELECT COUNT(*)::int FROM orders WHERE driver_id=$1 AND status IN ('accepted','picked_up','on_the_way')) WHERE user_id=$1",[order.driver_id]);
+    await pool.query("INSERT INTO notifications(user_id,title,body,data) VALUES($1,'تحديث حالة الطلب',$2,jsonb_build_object('orderId',$3,'status',$4))",[order.customer_id,"تم تحديث حالة طلبك إلى "+nextStatus,order.id,nextStatus]);
+    if(order.driver_id)await pool.query("INSERT INTO notifications(user_id,title,body,data) VALUES($1,'تحديث إداري للطلب',$2,jsonb_build_object('orderId',$3,'status',$4))",[order.driver_id,"تم تحديث حالة الطلب إلى "+nextStatus,order.id,nextStatus]);
+    await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id,details) VALUES($1,'order.status_changed','order',$2,jsonb_build_object('status',$3))",[admin.id,order.id,nextStatus]);
+    return json(res,200,{ok:true,order});
+   }
+
    if(path==="admin/announcements"&&method==="GET"){
     const q=await pool.query("SELECT id,title,body,audience,is_published,starts_at,ends_at,created_at FROM admin_announcements ORDER BY created_at DESC LIMIT 100");
     return json(res,200,{announcements:q.rows});
@@ -132,6 +147,7 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
     const title=String(body.title||"").trim(),content=String(body.body||"").trim(),audience=String(body.audience||"all");
     if(!title||!content||!["all","customers","drivers","companies"].includes(audience))return json(res,400,{error:"عنوان ونص وجمهور صالح مطلوبة"});
     const q=await pool.query("INSERT INTO admin_announcements(title,body,audience,is_published,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,title,body,audience,is_published,created_at",[title,content,audience,Boolean(body.isPublished),admin.id]);
+    if(Boolean(body.isPublished))await pool.query("INSERT INTO notifications(user_id,title,body,data) SELECT u.id,$1,$2,jsonb_build_object('announcementId',$3,'audience',$4) FROM users u WHERE u.is_active=true AND ($4='all' OR ($4='customers' AND u.role='user') OR ($4='drivers' AND u.role='driver') OR ($4='companies' AND u.role='company'))",[title,content,q.rows[0].id,audience]);
     await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id) VALUES($1,'announcement.created','announcement',$2)",[admin.id,q.rows[0].id]);
     return json(res,201,{announcement:q.rows[0]});
    }
