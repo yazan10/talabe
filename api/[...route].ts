@@ -62,6 +62,20 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
    const raw=cookie(req,"talabe_admin_session");if(raw)await pool.query("DELETE FROM admin_sessions WHERE token_hash=$1",[hash(raw)]);
    adminCookieOut(res,"",0);return json(res,200,{ok:true});
   }
+
+  if(path==="admin/auth/password"&&method==="PATCH"){
+   const admin=await adminAuth(req);if(!admin)return json(res,401,{error:"Unauthorized"});
+   const currentPassword=String(body.currentPassword||""),newPassword=String(body.newPassword||"");
+   if(newPassword.length<12)return json(res,400,{error:"كلمة المرور الجديدة يجب أن تكون 12 حرفاً على الأقل"});
+   const q=await pool.query("SELECT password_hash FROM admin_accounts WHERE id=$1",[admin.id]);
+   if(!q.rowCount||!bcrypt.compareSync(currentPassword,q.rows[0].password_hash))return json(res,400,{error:"كلمة المرور الحالية غير صحيحة"});
+   await pool.query("UPDATE admin_accounts SET password_hash=$2,updated_at=now() WHERE id=$1",[admin.id,bcrypt.hashSync(newPassword,12)]);
+   const raw=cookie(req,"talabe_admin_session");
+   await pool.query("DELETE FROM admin_sessions WHERE admin_id=$1 AND token_hash<>$2",[admin.id,raw?hash(raw):""]);
+   await pool.query("INSERT INTO admin_audit_logs(admin_id,action,target_type,target_id) VALUES($1,'admin.password_changed','admin',$1)",[admin.id]);
+   return json(res,200,{ok:true});
+  }
+
   if(path==="admin/auth/me"&&method==="GET"){
    const admin=await adminAuth(req);return admin?json(res,200,{admin}):json(res,401,{error:"Unauthorized"});
   }
